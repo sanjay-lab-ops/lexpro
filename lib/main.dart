@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -81,27 +82,35 @@ class _SplashScreenState extends State<SplashScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(
-                  width: 100,
-                  height: 100,
+                  width: 120,
+                  height: 120,
                   decoration: BoxDecoration(
+                    shape: BoxShape.circle,
                     gradient: const LinearGradient(
-                      colors: [Color(0xFFC9A84C), Color(0xFFE2C56E)],
+                      colors: [Color(0xFF0D1B2A), Color(0xFF1B2A3B)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: const Color(0xFFC9A84C),
+                      width: 2.5,
+                    ),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFFC9A84C).withOpacity(0.4),
-                        blurRadius: 30,
-                        offset: const Offset(0, 8),
+                        color: const Color(0xFFC9A84C).withOpacity(0.35),
+                        blurRadius: 32,
+                        spreadRadius: 4,
+                        offset: const Offset(0, 6),
                       ),
                     ],
                   ),
-                  child: const Center(
-                    child: Text('⚖', style: TextStyle(fontSize: 48)),
+                  child: Center(
+                    child: CustomPaint(
+                      size: const Size(72, 72),
+                      painter: _ScalesPainter(),
+                    ),
                   ),
-                ).animate().scale(duration: 600.ms, curve: Curves.elasticOut),
+                ).animate().scale(duration: 700.ms, curve: Curves.elasticOut),
 
                 const SizedBox(height: 28),
 
@@ -167,4 +176,152 @@ class _SplashScreenState extends State<SplashScreen> {
       ),
     );
   }
+}
+
+class _ScalesPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gold = const Color(0xFFC9A84C);
+    final goldLight = const Color(0xFFE2C56E);
+    final goldGlow = const Color(0xFFC9A84C);
+
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+
+    // --- Stroke paint ---
+    final stroke = Paint()
+      ..color = gold
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // --- Fill paint ---
+    final fill = Paint()..style = PaintingStyle.fill;
+
+    // === BASE TRAPEZOID ===
+    fill.color = goldLight;
+    final basePath = Path()
+      ..moveTo(cx - 14, cy + 30)
+      ..lineTo(cx + 14, cy + 30)
+      ..lineTo(cx + 10, cy + 35)
+      ..lineTo(cx - 10, cy + 35)
+      ..close();
+    canvas.drawPath(basePath, fill);
+
+    // === PILLAR ===
+    fill.color = goldLight;
+    final pillarRect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset(cx, cy + 8), width: 5, height: 56),
+      const Radius.circular(2.5),
+    );
+    canvas.drawRRect(pillarRect, fill);
+
+    // === BEAM ===
+    stroke
+      ..color = goldLight
+      ..strokeWidth = 3.5;
+    canvas.drawLine(Offset(cx - 28, cy - 18), Offset(cx + 28, cy - 18), stroke);
+
+    // === TOP PIVOT CIRCLE ===
+    fill.color = goldGlow;
+    canvas.drawCircle(Offset(cx, cy - 18), 5.5, fill);
+    fill.color = const Color(0xFF0D1B2A); // dark center
+    canvas.drawCircle(Offset(cx, cy - 18), 2.5, fill);
+
+    // === LEFT CHAIN (3 links) ===
+    stroke
+      ..color = gold
+      ..strokeWidth = 1.6;
+    for (int i = 0; i < 3; i++) {
+      canvas.drawLine(
+        Offset(cx - 28, cy - 18 + (i * 5.5)),
+        Offset(cx - 28, cy - 18 + (i * 5.5) + 4),
+        stroke,
+      );
+    }
+
+    // === RIGHT CHAIN (3 links) ===
+    for (int i = 0; i < 3; i++) {
+      canvas.drawLine(
+        Offset(cx + 28, cy - 18 + (i * 5.5)),
+        Offset(cx + 28, cy - 18 + (i * 5.5) + 4),
+        stroke,
+      );
+    }
+
+    // === LEFT PAN ===
+    final leftPanY = cy + 2.0;
+    final leftPanFill = Paint()
+      ..style = PaintingStyle.fill
+      ..shader = RadialGradient(
+        colors: [goldLight.withOpacity(0.4), goldGlow.withOpacity(0.1)],
+      ).createShader(Rect.fromCircle(center: Offset(cx - 28, leftPanY + 4), radius: 16));
+    final leftPan = Path()
+      ..moveTo(cx - 44, leftPanY)
+      ..quadraticBezierTo(cx - 28, leftPanY + 14, cx - 12, leftPanY)
+      ..close();
+    canvas.drawPath(leftPan, leftPanFill);
+    stroke
+      ..color = goldLight
+      ..strokeWidth = 2.2;
+    final leftPanStroke = Path()
+      ..moveTo(cx - 44, leftPanY)
+      ..quadraticBezierTo(cx - 28, leftPanY + 14, cx - 12, leftPanY);
+    canvas.drawPath(leftPanStroke, stroke);
+    // pan rim dots
+    fill.color = goldLight;
+    canvas.drawCircle(Offset(cx - 44, leftPanY), 2.5, fill);
+    canvas.drawCircle(Offset(cx - 12, leftPanY), 2.5, fill);
+
+    // === RIGHT PAN ===
+    final rightPanY = cy + 2.0;
+    final rightPanFill = Paint()
+      ..style = PaintingStyle.fill
+      ..shader = RadialGradient(
+        colors: [goldLight.withOpacity(0.4), goldGlow.withOpacity(0.1)],
+      ).createShader(Rect.fromCircle(center: Offset(cx + 28, rightPanY + 4), radius: 16));
+    final rightPan = Path()
+      ..moveTo(cx + 12, rightPanY)
+      ..quadraticBezierTo(cx + 28, rightPanY + 14, cx + 44, rightPanY)
+      ..close();
+    canvas.drawPath(rightPan, rightPanFill);
+    final rightPanStroke = Path()
+      ..moveTo(cx + 12, rightPanY)
+      ..quadraticBezierTo(cx + 28, rightPanY + 14, cx + 44, rightPanY);
+    canvas.drawPath(rightPanStroke, stroke);
+    fill.color = goldLight;
+    canvas.drawCircle(Offset(cx + 12, rightPanY), 2.5, fill);
+    canvas.drawCircle(Offset(cx + 44, rightPanY), 2.5, fill);
+
+    // === DECORATIVE STARS on beam ends ===
+    _drawStar(canvas, Offset(cx - 28, cy - 18), 4.5, fill..color = goldLight);
+    _drawStar(canvas, Offset(cx + 28, cy - 18), 4.5, fill..color = goldLight);
+  }
+
+  void _drawStar(Canvas canvas, Offset center, double r, Paint paint) {
+    final path = Path();
+    for (int i = 0; i < 5; i++) {
+      final outerAngle = (i * 72 - 90) * 3.14159 / 180;
+      final innerAngle = outerAngle + 36 * 3.14159 / 180;
+      final outer = Offset(
+        center.dx + r * math.cos(outerAngle),
+        center.dy + r * math.sin(outerAngle),
+      );
+      final inner = Offset(
+        center.dx + (r * 0.45) * math.cos(innerAngle),
+        center.dy + (r * 0.45) * math.sin(innerAngle),
+      );
+      if (i == 0) {
+        path.moveTo(outer.dx, outer.dy);
+      } else {
+        path.lineTo(outer.dx, outer.dy);
+      }
+      path.lineTo(inner.dx, inner.dy);
+    }
+    path.close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
