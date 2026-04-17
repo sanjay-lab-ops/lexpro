@@ -23,7 +23,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> with SingleTickerPr
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
   }
 
   @override
@@ -64,6 +64,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> with SingleTickerPr
                         nextHearingDate: c.nextHearingDate, courtRoom: c.courtRoom,
                         description: c.description, documents: c.documents,
                         tasks: c.tasks, hearingHistory: c.hearingHistory,
+                        stageHistory: c.stageHistory,
                         notes: c.notes, isUrgent: !c.isUrgent,
                       );
                       cp.updateCase(updated);
@@ -142,8 +143,11 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> with SingleTickerPr
                   labelColor: AppColors.gold,
                   unselectedLabelColor: Colors.white60,
                   labelStyle: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600),
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
                   tabs: const [
                     Tab(text: 'Overview'),
+                    Tab(text: 'Progress'),
                     Tab(text: 'Documents'),
                     Tab(text: 'Tasks'),
                     Tab(text: 'History'),
@@ -155,6 +159,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> with SingleTickerPr
               controller: _tabController,
               children: [
                 _buildOverview(c),
+                _buildProgress(c, cp),
                 _buildDocuments(c, cp),
                 _buildTasks(c, cp),
                 _buildHistory(c),
@@ -580,6 +585,424 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> with SingleTickerPr
     );
   }
 
+  Widget _buildProgress(LegalCase c, CasesProvider cp) {
+    final allStages = CaseStage.values;
+    final currentIdx = allStages.indexOf(c.currentStage);
+    final now = DateTime.now();
+
+    // Summary stats
+    final totalExpected = allStages
+        .where((s) => s != CaseStage.decided)
+        .fold(0, (sum, s) => sum + s.expectedDays);
+
+    Color healthColor;
+    String healthLabel;
+    switch (c.stageHealthLevel) {
+      case 0:
+        healthColor = AppColors.success;
+        healthLabel = 'On Track';
+        break;
+      case 1:
+        healthColor = AppColors.warning;
+        healthLabel = 'Delayed';
+        break;
+      default:
+        healthColor = AppColors.error;
+        healthLabel = 'Critical Delay';
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // ── Summary Banner ──
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [AppColors.navyDark, AppColors.navy],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.timeline, color: AppColors.gold, size: 20),
+                  const SizedBox(width: 8),
+                  Text('Case Timeline',
+                      style: GoogleFonts.poppins(color: Colors.white70, fontSize: 13)),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: healthColor.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: healthColor.withOpacity(0.5)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.circle, color: healthColor, size: 8),
+                        const SizedBox(width: 5),
+                        Text(healthLabel,
+                            style: GoogleFonts.poppins(
+                                color: healthColor, fontSize: 11, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  _statPill('Case Age', c.caseAgeFriendly, AppColors.gold),
+                  const SizedBox(width: 10),
+                  _statPill('Stage', '${currentIdx + 1}/${allStages.length}', AppColors.info),
+                  const SizedBox(width: 10),
+                  _statPill('In Stage', '${c.daysInCurrentStage}d', c.stageHealthColor),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // Progress bar
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: (currentIdx + 1) / allStages.length,
+                  backgroundColor: Colors.white12,
+                  valueColor: AlwaysStoppedAnimation(AppColors.gold),
+                  minHeight: 6,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${c.currentStage.label} — ${((currentIdx + 1) / allStages.length * 100).toInt()}% complete',
+                style: GoogleFonts.poppins(color: Colors.white54, fontSize: 11),
+              ),
+            ],
+          ),
+        ).animate().fadeIn().slideY(begin: -0.05),
+
+        const SizedBox(height: 20),
+
+        // ── Warning Banner if delayed ──
+        if (c.stageHealthLevel > 0)
+          Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: c.stageHealthColor.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: c.stageHealthColor.withOpacity(0.3)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: c.stageHealthColor, size: 18),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    c.stageHealthLevel == 1
+                        ? '⏱ Case has been in "${c.currentStage.shortLabel}" for ${c.daysInCurrentStage} days. Expected: ${c.currentStage.expectedDays} days. Follow up with court.'
+                        : '🚨 Severe delay! ${c.daysInCurrentStage} days in "${c.currentStage.shortLabel}" (expected ${c.currentStage.expectedDays} days). Consider filing an application for expeditious disposal.',
+                    style: GoogleFonts.poppins(fontSize: 12, color: c.stageHealthColor, height: 1.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+        // ── Stage Timeline ──
+        Text('Stage-by-Stage Progress',
+            style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+        const SizedBox(height: 12),
+
+        ...allStages.asMap().entries.map((entry) {
+          final idx = entry.key;
+          final stage = entry.value;
+          final isCompleted = idx < currentIdx;
+          final isCurrent = idx == currentIdx;
+          final isPending = idx > currentIdx;
+
+          // Find stage entry from history
+          final StageEntry? stageEntry = c.stageHistory.where((s) => s.stage == stage).isNotEmpty
+              ? c.stageHistory.firstWhere((s) => s.stage == stage)
+              : null;
+
+          // Days spent at this stage
+          int? daysSpent;
+          if (stageEntry != null) {
+            if (isCompleted) {
+              final nextEntry = c.stageHistory.length > idx + 1 ? c.stageHistory[idx + 1] : null;
+              if (nextEntry != null) {
+                daysSpent = nextEntry.enteredOn.difference(stageEntry.enteredOn).inDays;
+              }
+            } else if (isCurrent) {
+              daysSpent = now.difference(stageEntry.enteredOn).inDays;
+            }
+          }
+
+          // Delay status for this stage
+          Color stageColor;
+          if (isCompleted) {
+            if (daysSpent != null && stage.expectedDays > 0) {
+              if (daysSpent <= stage.expectedDays) stageColor = AppColors.success;
+              else if (daysSpent <= stage.expectedDays * 2) stageColor = AppColors.warning;
+              else stageColor = AppColors.error;
+            } else {
+              stageColor = AppColors.success;
+            }
+          } else if (isCurrent) {
+            stageColor = c.stageHealthColor;
+          } else {
+            stageColor = AppColors.divider;
+          }
+
+          return Column(
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Timeline connector
+                  Column(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: isPending ? AppColors.background : stageColor.withOpacity(0.15),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isPending ? AppColors.divider : stageColor,
+                            width: isCurrent ? 2.5 : 1.5,
+                          ),
+                        ),
+                        child: Icon(
+                          stage.icon,
+                          size: 18,
+                          color: isPending ? AppColors.textSecondary.withOpacity(0.4) : stageColor,
+                        ),
+                      ),
+                      if (idx < allStages.length - 1)
+                        Container(
+                          width: 2,
+                          height: 48,
+                          color: isCompleted ? stageColor.withOpacity(0.4) : AppColors.divider,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(width: 14),
+                  // Stage content
+                  Expanded(
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 0),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isCurrent
+                            ? stageColor.withOpacity(0.05)
+                            : AppColors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: isCurrent
+                            ? Border.all(color: stageColor.withOpacity(0.3))
+                            : Border.all(color: Colors.transparent),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.04),
+                            blurRadius: 6,
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  stage.label,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13,
+                                    fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w600,
+                                    color: isPending ? AppColors.textSecondary : AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              if (isCurrent)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: stageColor,
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text('CURRENT',
+                                      style: GoogleFonts.poppins(
+                                          color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800)),
+                                ),
+                              if (isCompleted)
+                                Icon(Icons.check_circle, color: stageColor, size: 18),
+                            ],
+                          ),
+                          if (stageEntry != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Started: ${DateFormat('dd MMM yyyy').format(stageEntry.enteredOn)}',
+                              style: GoogleFonts.poppins(fontSize: 11, color: AppColors.textSecondary),
+                            ),
+                          ],
+                          if (daysSpent != null && stage.expectedDays > 0) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Text(
+                                  isCurrent ? '${daysSpent}d so far' : '${daysSpent}d',
+                                  style: GoogleFonts.poppins(
+                                      fontSize: 11,
+                                      color: stageColor,
+                                      fontWeight: FontWeight.w600),
+                                ),
+                                Text(
+                                  ' / expected ${stage.expectedDays}d',
+                                  style: GoogleFonts.poppins(fontSize: 11, color: AppColors.textSecondary),
+                                ),
+                                if (isCompleted && daysSpent > stage.expectedDays) ...[
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '+${daysSpent - stage.expectedDays}d over',
+                                    style: GoogleFonts.poppins(fontSize: 10, color: AppColors.error),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                          if (stageEntry != null && stageEntry.notes.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              stageEntry.notes,
+                              style: GoogleFonts.poppins(fontSize: 11, color: AppColors.textSecondary, height: 1.4),
+                            ),
+                          ],
+                          if (isPending && stage.expectedDays > 0) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Expected duration: ~${stage.expectedDays} days',
+                              style: GoogleFonts.poppins(fontSize: 11, color: AppColors.textSecondary.withOpacity(0.5)),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (idx < allStages.length - 1) const SizedBox(height: 0),
+            ],
+          );
+        }),
+
+        const SizedBox(height: 16),
+
+        // ── Advance Stage Button ──
+        if (c.currentStage != CaseStage.decided)
+          ElevatedButton.icon(
+            onPressed: () => _advanceStage(c, cp),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.navy,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            icon: const Icon(Icons.arrow_forward, size: 18),
+            label: Text(
+              'Advance to Next Stage',
+              style: GoogleFonts.poppins(fontWeight: FontWeight.w700),
+            ),
+          ),
+
+        const SizedBox(height: 60),
+      ],
+    );
+  }
+
+  Widget _statPill(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        children: [
+          Text(value,
+              style: GoogleFonts.poppins(color: color, fontSize: 13, fontWeight: FontWeight.w800)),
+          Text(label,
+              style: GoogleFonts.poppins(color: Colors.white54, fontSize: 9)),
+        ],
+      ),
+    );
+  }
+
+  void _advanceStage(LegalCase c, CasesProvider cp) {
+    final allStages = CaseStage.values;
+    final currentIdx = allStages.indexOf(c.currentStage);
+    if (currentIdx >= allStages.length - 1) return;
+
+    final nextStage = allStages[currentIdx + 1];
+    final notesCtrl = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Advance to Next Stage', style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(nextStage.icon, color: AppColors.navy, size: 20),
+                const SizedBox(width: 8),
+                Text(nextStage.label,
+                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: notesCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Notes (optional)',
+                hintText: 'e.g. Adjourned 3 times, Order passed...',
+              ),
+              maxLines: 2,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context),
+              child: Text('Cancel', style: GoogleFonts.poppins())),
+          ElevatedButton(
+            onPressed: () {
+              c.stageHistory.add(StageEntry(
+                stage: nextStage,
+                enteredOn: DateTime.now(),
+                notes: notesCtrl.text.trim(),
+              ));
+              cp.updateCase(c);
+              setState(() {});
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('Case advanced to: ${nextStage.label}',
+                    style: GoogleFonts.poppins()),
+                backgroundColor: AppColors.success,
+              ));
+            },
+            child: Text('Advance', style: GoogleFonts.poppins()),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHistory(LegalCase c) {
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -679,17 +1102,17 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> with SingleTickerPr
 
   Widget? _buildFAB(LegalCase c, CasesProvider cp) {
     switch (_tabController.index) {
-      case 1: // Documents
+      case 2: // Documents
         return FloatingActionButton(
           onPressed: () => _addDocument(c, cp),
           child: const Icon(Icons.add),
         );
-      case 2: // Tasks
+      case 3: // Tasks
         return FloatingActionButton(
           onPressed: () => _addTask(c, cp),
           child: const Icon(Icons.add),
         );
-      case 3: // History
+      case 4: // History
         return FloatingActionButton(
           onPressed: () => _addHearing(c, cp),
           child: const Icon(Icons.add),
@@ -879,6 +1302,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> with SingleTickerPr
                 nextHearingDate: c.nextHearingDate, courtRoom: c.courtRoom,
                 description: c.description, documents: c.documents,
                 tasks: c.tasks, hearingHistory: c.hearingHistory,
+                stageHistory: c.stageHistory,
                 notes: c.notes, isUrgent: c.isUrgent,
               );
               cp.updateCase(updated);
@@ -907,6 +1331,7 @@ class _CaseDetailScreenState extends State<CaseDetailScreen> with SingleTickerPr
         nextHearingDate: date, courtRoom: c.courtRoom,
         description: c.description, documents: c.documents,
         tasks: c.tasks, hearingHistory: c.hearingHistory,
+        stageHistory: c.stageHistory,
         notes: c.notes, isUrgent: c.isUrgent,
       );
       cp.updateCase(updated);

@@ -59,38 +59,5 @@ class ClientsProvider with ChangeNotifier {
 
   String generateId() => _uuid.v4();
 
-  List<Client> _getSampleClients() {
-    final now = DateTime.now();
-    return [
-      Client(
-        id: 'client-1',
-        name: 'Ramesh Kumar',
-        phone: '9845012345',
-        email: 'ramesh.kumar@email.com',
-        address: '45, MG Road, Bengaluru - 560001',
-        type: ClientType.individual,
-        addedDate: now.subtract(const Duration(days: 120)),
-        caseIds: [],
-      ),
-      Client(
-        id: 'client-2',
-        name: 'Suresh Reddy',
-        phone: '9876543210',
-        email: 'suresh.reddy@email.com',
-        address: '12, Koramangala, Bengaluru - 560034',
-        type: ClientType.individual,
-        addedDate: now.subtract(const Duration(days: 200)),
-        caseIds: [],
-      ),
-      Client(
-        id: 'client-3',
-        name: 'Mahesh Gowda',
-        phone: '9901234567',
-        address: '78, Jayanagar, Bengaluru - 560041',
-        type: ClientType.individual,
-        addedDate: now.subtract(const Duration(days: 60)),
-        caseIds: [],
-      ),
-    ];
-  }
+  List<Client> _getSampleClients() => [];
 }

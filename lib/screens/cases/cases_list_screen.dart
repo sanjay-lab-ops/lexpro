@@ -279,26 +279,21 @@ class _CasesListScreenState extends State<CasesListScreen> with SingleTickerProv
                         ),
                       ),
                     ],
-                    if (pendingTasks > 0 || pendingDocs > 0) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          if (pendingTasks > 0)
-                            _buildPillChip(
-                              '$pendingTasks task${pendingTasks > 1 ? 's' : ''} pending',
-                              AppColors.warning,
-                              Icons.task_outlined,
-                            ),
-                          if (pendingTasks > 0 && pendingDocs > 0) const SizedBox(width: 6),
-                          if (pendingDocs > 0)
-                            _buildPillChip(
-                              '$pendingDocs doc${pendingDocs > 1 ? 's' : ''} needed',
-                              AppColors.error,
-                              Icons.description_outlined,
-                            ),
-                        ],
-                      ),
-                    ],
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _buildPillChip(c.currentStage.shortLabel, AppColors.navy, c.currentStage.icon),
+                        _buildPillChip(c.caseAgeFriendly, c.stageHealthColor, Icons.access_time),
+                        if (pendingTasks > 0)
+                          _buildPillChip('$pendingTasks task${pendingTasks > 1 ? 's' : ''}',
+                              AppColors.warning, Icons.task_outlined),
+                        if (pendingDocs > 0)
+                          _buildPillChip('$pendingDocs doc${pendingDocs > 1 ? 's' : ''}',
+                              AppColors.error, Icons.description_outlined),
+                      ],
+                    ),
                   ],
                 ),
               ),
