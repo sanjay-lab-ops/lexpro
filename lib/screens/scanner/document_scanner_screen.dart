@@ -376,24 +376,75 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
   Widget _buildEmptyState() {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 32),
-      child: Column(
-        children: [
-          Container(
-            width: 80, height: 80,
-            decoration: BoxDecoration(color: AppColors.navy.withOpacity(0.06), shape: BoxShape.circle),
-            child: const Icon(Icons.upload_file, size: 40, color: AppColors.navy),
-          ),
-          const SizedBox(height: 18),
-          Text('Upload Any Legal Document',
-              style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          Text(
-            'Supported files:\nPDF court orders, notices, summons\nJPG / PNG scanned documents\n\nApp will auto-read:\n• Case number  • Court name\n• Party names  • Hearing dates\n• Judge name   • Order dates',
-            style: GoogleFonts.poppins(fontSize: 13, color: AppColors.textSecondary, height: 1.8),
-            textAlign: TextAlign.center,
-          ),
-        ],
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 84, height: 84,
+              decoration: BoxDecoration(color: AppColors.navy.withOpacity(0.07), shape: BoxShape.circle),
+              child: const Icon(Icons.upload_file, size: 42, color: AppColors.navy),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Upload Any Legal Document',
+              style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Supported formats',
+              style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 6),
+            _formatChips(),
+            const SizedBox(height: 16),
+            Text(
+              'App will automatically extract',
+              style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            _extractChips(),
+          ],
+        ),
       ),
+    );
+  }
+
+  Widget _formatChips() {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      children: ['PDF', 'JPG', 'PNG'].map((f) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.navy.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.navy.withOpacity(0.15)),
+        ),
+        child: Text(f, style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.navy)),
+      )).toList(),
+    );
+  }
+
+  Widget _extractChips() {
+    final items = ['Case Number', 'Court Name', 'Party Names', 'Hearing Date', 'Judge Name', 'Order Date'];
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 6,
+      runSpacing: 6,
+      children: items.map((i) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: AppColors.gold.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.gold.withOpacity(0.3)),
+        ),
+        child: Text(i, style: GoogleFonts.poppins(fontSize: 11, color: AppColors.gold, fontWeight: FontWeight.w600)),
+      )).toList(),
     );
   }
 

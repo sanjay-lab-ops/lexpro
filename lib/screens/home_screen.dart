@@ -67,7 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   _navItem(0, Icons.dashboard_outlined, Icons.dashboard, 'Home'),
                   _navItem(1, Icons.gavel_outlined, Icons.gavel, 'Cases'),
                   _navItem(2, Icons.people_outline, Icons.people, 'Clients'),
-                  _navItem(3, Icons.calendar_month_outlined, Icons.calendar_month, 'Calendar'),
+                  _navItem(3, Icons.calendar_month_outlined, Icons.calendar_month, 'Cal'),
                   _reminderNavItem(rp.unreadCount),
                   _navItem(5, Icons.auto_awesome_outlined, Icons.auto_awesome, 'LexAI'),
                   _navItem(6, Icons.person_outline, Icons.person, 'Profile'),
@@ -83,15 +83,27 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showScanMenu(BuildContext context) {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (_) => Padding(
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.only(
+          left: 20, right: 20, top: 20,
+          bottom: MediaQuery.of(context).padding.bottom + 20,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Handle bar
+            Center(
+              child: Container(
+                width: 40, height: 4,
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(color: AppColors.divider, borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
             Text('Document Tools', style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             ListTile(
               leading: Container(
                 width: 42, height: 42,

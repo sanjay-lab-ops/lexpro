@@ -2,12 +2,124 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../theme/app_theme.dart';
 import '../../providers/cases_provider.dart';
 import '../../models/case_model.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  String _advocateName = 'Advocate';
+  String _firmName = 'Your Law Firm';
+  String _enrollment = 'Karnataka State Bar Council';
+  String _practiceAreas = 'Civil, Criminal, Family, Property, Revenue';
+  String _officeAddress = 'High Court of Karnataka, Bengaluru - 560001';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _advocateName = prefs.getString('profile_name') ?? 'Advocate';
+      _firmName = prefs.getString('profile_firm') ?? 'Your Law Firm';
+      _enrollment = prefs.getString('profile_enrollment') ?? 'Karnataka State Bar Council';
+      _practiceAreas = prefs.getString('profile_areas') ?? 'Civil, Criminal, Family, Property, Revenue';
+      _officeAddress = prefs.getString('profile_address') ?? 'High Court of Karnataka, Bengaluru - 560001';
+    });
+  }
+
+  Future<void> _saveProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('profile_name', _advocateName);
+    await prefs.setString('profile_firm', _firmName);
+    await prefs.setString('profile_enrollment', _enrollment);
+    await prefs.setString('profile_areas', _practiceAreas);
+    await prefs.setString('profile_address', _officeAddress);
+  }
+
+  void _showEditProfile() {
+    final nameC = TextEditingController(text: _advocateName);
+    final firmC = TextEditingController(text: _firmName);
+    final enrollC = TextEditingController(text: _enrollment);
+    final areasC = TextEditingController(text: _practiceAreas);
+    final addrC = TextEditingController(text: _officeAddress);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => Padding(
+        padding: EdgeInsets.only(
+          left: 20, right: 20, top: 20,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(width: 40, height: 4,
+                    decoration: BoxDecoration(color: AppColors.divider, borderRadius: BorderRadius.circular(2))),
+              ),
+              const SizedBox(height: 16),
+              Text('Edit Profile', style: GoogleFonts.poppins(fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 16),
+              _field('Your Name', nameC, Icons.person_outline),
+              _field('Firm / Office Name', firmC, Icons.business_outlined),
+              _field('Bar Enrollment', enrollC, Icons.verified_outlined),
+              _field('Practice Areas', areasC, Icons.gavel_outlined),
+              _field('Office Address', addrC, Icons.location_on_outlined),
+              const SizedBox(height: 8),
+              ElevatedButton(
+                onPressed: () {
+                  setState(() {
+                    _advocateName = nameC.text.trim().isEmpty ? 'Advocate' : nameC.text.trim();
+                    _firmName = firmC.text.trim().isEmpty ? 'Your Law Firm' : firmC.text.trim();
+                    _enrollment = enrollC.text.trim();
+                    _practiceAreas = areasC.text.trim();
+                    _officeAddress = addrC.text.trim();
+                  });
+                  _saveProfile();
+                  Navigator.pop(context);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.navy,
+                  minimumSize: const Size(double.infinity, 48),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: Text('Save', style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _field(String label, TextEditingController ctrl, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: ctrl,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon, size: 18),
+        ),
+        style: GoogleFonts.poppins(fontSize: 13),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,11 +130,18 @@ class ProfileScreen extends StatelessWidget {
           return CustomScrollView(
             slivers: [
               SliverAppBar(
-                expandedHeight: 220,
+                expandedHeight: 230,
                 pinned: true,
                 backgroundColor: AppColors.navyDark,
                 foregroundColor: Colors.white,
                 title: const Text('Profile & Analytics'),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, color: AppColors.gold),
+                    tooltip: 'Edit Profile',
+                    onPressed: _showEditProfile,
+                  ),
+                ],
                 flexibleSpace: FlexibleSpaceBar(
                   background: Container(
                     decoration: const BoxDecoration(
@@ -31,25 +150,46 @@ class ProfileScreen extends StatelessWidget {
                     child: SafeArea(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          const SizedBox(height: 40),
-                          Container(
-                            width: 80,
-                            height: 80,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(colors: AppColors.gradientGold),
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [BoxShadow(color: AppColors.gold.withOpacity(0.4), blurRadius: 16, offset: const Offset(0, 4))],
-                            ),
-                            child: Center(
-                              child: Text('R', style: GoogleFonts.poppins(fontSize: 32, fontWeight: FontWeight.w800, color: AppColors.navyDark)),
-                            ),
+                          const SizedBox(height: 44),
+                          // Avatar with initials
+                          Stack(
+                            children: [
+                              Container(
+                                width: 86,
+                                height: 86,
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(colors: AppColors.gradientGold),
+                                  shape: BoxShape.circle,
+                                  boxShadow: [BoxShadow(color: AppColors.gold.withOpacity(0.5), blurRadius: 20, spreadRadius: 2)],
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    _advocateName.isNotEmpty ? _advocateName[0].toUpperCase() : 'A',
+                                    style: GoogleFonts.poppins(fontSize: 34, fontWeight: FontWeight.w800, color: AppColors.navyDark),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                bottom: 0, right: 0,
+                                child: GestureDetector(
+                                  onTap: _showEditProfile,
+                                  child: Container(
+                                    width: 26, height: 26,
+                                    decoration: BoxDecoration(color: AppColors.navyDark, shape: BoxShape.circle,
+                                        border: Border.all(color: AppColors.gold, width: 1.5)),
+                                    child: const Icon(Icons.edit, size: 13, color: AppColors.gold),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 10),
-                          Text('Your Name', style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
-                          Text('Your Law Firm', style: GoogleFonts.poppins(fontSize: 13, color: AppColors.goldLight)),
-                          const SizedBox(height: 4),
-                          Text('Advocate | High Court of Karnataka', style: GoogleFonts.poppins(fontSize: 12, color: Colors.white54)),
+                          Text(_advocateName, style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+                          Text(_firmName, style: GoogleFonts.poppins(fontSize: 13, color: AppColors.goldLight, fontWeight: FontWeight.w500)),
+                          const SizedBox(height: 2),
+                          Text('Advocate | High Court of Karnataka', style: GoogleFonts.poppins(fontSize: 11, color: Colors.white38)),
                         ],
                       ),
                     ),
@@ -356,7 +496,7 @@ class ProfileScreen extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Your Law Firm', style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700)),
+                  Text(_firmName, style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700)),
                   Text('Advocates & Legal Consultants', style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary)),
                 ],
               ),
@@ -365,9 +505,9 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: 16),
           const Divider(color: AppColors.divider),
           const SizedBox(height: 12),
-          _officeInfoRow(Icons.location_on_outlined, 'Office Address', 'High Court of Karnataka, Bengaluru - 560001'),
-          _officeInfoRow(Icons.account_balance_outlined, 'Practice Areas', 'Civil, Criminal, Family, Property, Revenue'),
-          _officeInfoRow(Icons.verified_outlined, 'Bar Enrollment', 'Karnataka State Bar Council'),
+          _officeInfoRow(Icons.location_on_outlined, 'Office Address', _officeAddress),
+          _officeInfoRow(Icons.account_balance_outlined, 'Practice Areas', _practiceAreas),
+          _officeInfoRow(Icons.verified_outlined, 'Bar Enrollment', _enrollment),
         ],
       ),
     );
