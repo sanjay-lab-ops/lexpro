@@ -1,12 +1,17 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../../theme/app_theme.dart';
 import '../../providers/cases_provider.dart';
 import '../../providers/clients_provider.dart';
 import '../../models/case_model.dart';
 import '../../models/client_model.dart';
+import '../../services/ocr_service.dart';
 
 class AddCaseScreen extends StatefulWidget {
   const AddCaseScreen({super.key});
@@ -34,6 +39,23 @@ class _AddCaseScreenState extends State<AddCaseScreen> {
   String? _selectedClientName;
   bool _isUrgent = false;
   bool _isSaving = false;
+  bool _isScanning = false;
+  final _ocr = OcrService();
+  final _imagePicker = ImagePicker();
+
+  @override
+  void dispose() {
+    _caseNumberCtrl.dispose();
+    _titleCtrl.dispose();
+    _courtCtrl.dispose();
+    _judgeCtrl.dispose();
+    _opposingPartyCtrl.dispose();
+    _opposingAdvocateCtrl.dispose();
+    _courtRoomCtrl.dispose();
+    _descCtrl.dispose();
+    _ocr.dispose();
+    super.dispose();
+  }
 
   // Karnataka courts list
   final List<String> _karnatakaCourtsList = [
@@ -67,17 +89,175 @@ class _AddCaseScreenState extends State<AddCaseScreen> {
     'ITAT, Bengaluru',
   ];
 
-  @override
-  void dispose() {
-    _caseNumberCtrl.dispose();
-    _titleCtrl.dispose();
-    _courtCtrl.dispose();
-    _judgeCtrl.dispose();
-    _opposingPartyCtrl.dispose();
-    _opposingAdvocateCtrl.dispose();
-    _courtRoomCtrl.dispose();
-    _descCtrl.dispose();
-    super.dispose();
+  // ── Scan document and auto-fill form ──
+  Future<void> _scanToFill(ImageSource? source) async {
+    String? text;
+
+    try {
+      if (source != null) {
+        final picked = await _imagePicker.pickImage(source: source, imageQuality: 90);
+        if (picked == null) return;
+        setState(() => _isScanning = true);
+        text = await _ocr.scanImage(File(picked.path));
+      } else {
+        // File picker for PDF / image
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+        );
+        if (result == null || result.files.isEmpty) return;
+        final path = result.files.first.path;
+        if (path == null) return;
+        setState(() => _isScanning = true);
+        final ext = result.files.first.extension?.toLowerCase() ?? '';
+        if (ext == 'pdf') {
+          final bytes = await File(path).readAsBytes();
+          final doc = PdfDocument(inputBytes: bytes);
+          text = PdfTextExtractor(doc).extractText();
+          doc.dispose();
+          if (text.trim().isEmpty) {
+            setState(() => _isScanning = false);
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('Scanned PDF has no selectable text — use camera instead.'),
+                backgroundColor: AppColors.warning,
+              ));
+            }
+            return;
+          }
+        } else {
+          text = await _ocr.scanImage(File(path));
+        }
+      }
+
+      if (text == null || text.trim().isEmpty) {
+        setState(() => _isScanning = false);
+        return;
+      }
+
+      final info = _ocr.extractCaseInfo(text);
+      _applyExtracted(info);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not read document: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      setState(() => _isScanning = false);
+    }
+  }
+
+  void _applyExtracted(ExtractedCaseInfo info) {
+    setState(() {
+      if (info.caseNumber != null && _caseNumberCtrl.text.isEmpty) {
+        _caseNumberCtrl.text = info.caseNumber!;
+      }
+      if (info.courtName != null && _courtCtrl.text.isEmpty) {
+        _courtCtrl.text = info.courtName!;
+      }
+      if (info.judgeName != null && _judgeCtrl.text.isEmpty) {
+        _judgeCtrl.text = info.judgeName!;
+      }
+      if (info.clientName != null && _titleCtrl.text.isEmpty) {
+        _titleCtrl.text = info.clientName!;
+      }
+      if (info.nextHearingDate != null) {
+        _nextHearingDate = info.nextHearingDate;
+      }
+      if (info.orderDate != null && info.orderDate!.isBefore(DateTime.now())) {
+        _filingDate = info.orderDate!;
+      }
+    });
+
+    // Show summary snackbar
+    final filled = <String>[];
+    if (info.caseNumber != null) filled.add('Case No.');
+    if (info.courtName != null) filled.add('Court');
+    if (info.judgeName != null) filled.add('Judge');
+    if (info.nextHearingDate != null) filled.add('Hearing date');
+    if (info.clientName != null) filled.add('Title');
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+          filled.isEmpty
+              ? 'Could not extract details — fill manually.'
+              : 'Auto-filled: ${filled.join(', ')}',
+        ),
+        backgroundColor: filled.isEmpty ? AppColors.warning : AppColors.success,
+        duration: const Duration(seconds: 3),
+      ));
+    }
+  }
+
+  void _showScanOptions() {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => Padding(
+        padding: EdgeInsets.only(
+          left: 20, right: 20, top: 8,
+          bottom: MediaQuery.of(context).padding.bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 40, height: 4, margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(color: AppColors.divider, borderRadius: BorderRadius.circular(2))),
+            Text('Scan Document to Fill Form',
+                style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700)),
+            Text('App will auto-fill case number, court, judge, hearing date',
+                style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary),
+                textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            _scanOption(Icons.camera_alt, 'Take Photo', 'Point camera at the document', AppColors.navy, () {
+              Navigator.pop(context);
+              _scanToFill(ImageSource.camera);
+            }),
+            const SizedBox(height: 10),
+            _scanOption(Icons.upload_file, 'Upload File', 'Pick PDF or image from phone', AppColors.gold, () {
+              Navigator.pop(context);
+              _scanToFill(null);
+            }),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _scanOption(IconData icon, String title, String sub, Color color, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.07),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withOpacity(0.25)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44, height: 44,
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+              child: Icon(icon, color: color == AppColors.gold ? AppColors.navyDark : Colors.white, size: 22),
+            ),
+            const SizedBox(width: 14),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                Text(sub, style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary)),
+              ],
+            ),
+            const Spacer(),
+            const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.textSecondary),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -106,6 +286,57 @@ class _AddCaseScreenState extends State<AddCaseScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            // ── Scan to Fill banner ──
+            GestureDetector(
+              onTap: _isScanning ? null : _showScanOptions,
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppColors.navyDark, Color(0xFF1B3A5C)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [BoxShadow(color: AppColors.navy.withOpacity(0.3), blurRadius: 10, offset: const Offset(0, 4))],
+                ),
+                child: _isScanning
+                    ? Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const SizedBox(width: 20, height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.gold)),
+                          const SizedBox(width: 12),
+                          Text('Reading document…', style: GoogleFonts.poppins(fontSize: 14, color: Colors.white)),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Container(
+                            width: 46, height: 46,
+                            decoration: BoxDecoration(color: AppColors.gold.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
+                            child: const Icon(Icons.document_scanner, color: AppColors.gold, size: 24),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Scan to Fill',
+                                    style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
+                                Text('Take photo or upload PDF — auto-fills the form',
+                                    style: GoogleFonts.poppins(fontSize: 11, color: Colors.white54)),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.gold),
+                        ],
+                      ),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
             // Urgent Toggle
             _buildSection(
               child: Row(

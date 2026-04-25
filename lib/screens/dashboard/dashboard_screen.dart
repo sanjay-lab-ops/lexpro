@@ -9,6 +9,7 @@ import '../../providers/reminders_provider.dart';
 import '../../models/case_model.dart';
 import '../../models/reminder_model.dart';
 import '../../widgets/common_widgets.dart';
+import '../reminders/reminders_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -119,7 +120,10 @@ class DashboardScreen extends StatelessWidget {
                       children: [
                         IconButton(
                           icon: const Icon(Icons.notifications_outlined, color: Colors.white, size: 28),
-                          onPressed: () {},
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => const RemindersScreen()),
+                          ),
                         ),
                         if (rp.unreadCount > 0)
                           Positioned(
