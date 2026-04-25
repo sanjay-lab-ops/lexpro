@@ -46,8 +46,8 @@ class ProfileScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 10),
-                          Text('Adv. Raghvendra', style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
-                          Text('Raghvendra & Associates', style: GoogleFonts.poppins(fontSize: 13, color: AppColors.goldLight)),
+                          Text('Your Name', style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+                          Text('Your Law Firm', style: GoogleFonts.poppins(fontSize: 13, color: AppColors.goldLight)),
                           const SizedBox(height: 4),
                           Text('Advocate | High Court of Karnataka', style: GoogleFonts.poppins(fontSize: 12, color: Colors.white54)),
                         ],
@@ -356,7 +356,7 @@ class ProfileScreen extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Raghvendra & Associates', style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700)),
+                  Text('Your Law Firm', style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700)),
                   Text('Advocates & Legal Consultants', style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary)),
                 ],
               ),

@@ -11,6 +11,8 @@ import 'calendar/calendar_screen.dart';
 import 'reminders/reminders_screen.dart';
 import 'profile/profile_screen.dart';
 import 'ai_assistant/ai_assistant_screen.dart';
+import 'scanner/document_scanner_screen.dart';
+import 'scanner/case_entry_template_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -39,6 +41,15 @@ class _HomeScreenState extends State<HomeScreen> {
         index: _currentIndex,
         children: _screens,
       ),
+      floatingActionButton: _currentIndex <= 1
+          ? FloatingActionButton(
+              heroTag: 'scan_fab',
+              backgroundColor: AppColors.navyDark,
+              onPressed: () => _showScanMenu(context),
+              child: const Icon(Icons.document_scanner, color: AppColors.gold),
+            )
+          : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: Consumer<RemindersProvider>(
         builder: (_, rp, __) => Container(
           decoration: BoxDecoration(
@@ -64,6 +75,51 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  void _showScanMenu(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Document Tools', style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 16),
+            ListTile(
+              leading: Container(
+                width: 42, height: 42,
+                decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(12)),
+                child: const Icon(Icons.document_scanner, color: Colors.white, size: 22),
+              ),
+              title: Text('Scan Document', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600)),
+              subtitle: Text('Take photo → auto-read case info', style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary)),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const DocumentScannerScreen()));
+              },
+            ),
+            ListTile(
+              leading: Container(
+                width: 42, height: 42,
+                decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(12)),
+                child: const Icon(Icons.description_outlined, color: AppColors.navyDark, size: 22),
+              ),
+              title: Text('Case Entry Template', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600)),
+              subtitle: Text('Print/WhatsApp format for clerk to fill', style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary)),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const CaseEntryTemplateScreen()));
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
         ),
       ),
     );

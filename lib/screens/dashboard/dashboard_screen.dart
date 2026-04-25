@@ -103,7 +103,7 @@ class DashboardScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'Raghvendra & Associates',
+                            'Your Law Firm',
                             style: GoogleFonts.poppins(
                               fontSize: 12,
                               color: AppColors.goldLight,
@@ -165,7 +165,7 @@ class DashboardScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '$greeting, Raghvendra',
+          '$greeting,Advocate',
           style: GoogleFonts.poppins(
             fontSize: 22,
             fontWeight: FontWeight.w700,

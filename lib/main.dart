@@ -152,7 +152,7 @@ class _SplashScreenState extends State<SplashScreen> {
                 const SizedBox(height: 10),
 
                 Text(
-                  'Raghvendra & Associates',
+                  'Your Law Firm',
                   style: GoogleFonts.poppins(
                     fontSize: 12,
                     color: Colors.white38,

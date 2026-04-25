@@ -7,7 +7,7 @@ class AIService {
   static const String _model = 'claude-sonnet-4-6';
   static const String _apiKeyPref = 'anthropic_api_key';
 
-  static const String _systemPrompt = '''You are LexAI, an intelligent legal assistant for Advocate Raghvendra at Raghvendra & Associates, a law firm in Karnataka, India.
+  static const String _systemPrompt = '''You are LexAI, an intelligent legal assistant for Advocate Advocate at Your Law Firm, a law firm in Karnataka, India.
 
 Your role is to assist with:
 1. **Case preparation** — What documents to collect, how to structure arguments, legal strategy
@@ -27,7 +27,7 @@ Always:
 - Use bullet points for clarity
 - If asked about a specific case, help structure the legal approach
 
-You are NOT providing formal legal opinions — you are a smart assistant helping Raghvendra organize and prepare his legal work efficiently.''';
+You are NOT providing formal legal opinions — you are a smart assistant helping Advocate organize and prepare his legal work efficiently.''';
 
   Future<String?> getApiKey() async {
     final prefs = await SharedPreferences.getInstance();

@@ -153,6 +153,9 @@ class CaseDocument {
   bool isObtained;
   bool isFiled;
   final String? notes;
+  String? imagePath;
+  String? scannedText;
+  DateTime? scannedAt;
 
   CaseDocument({
     required this.id,
@@ -161,6 +164,9 @@ class CaseDocument {
     this.isObtained = false,
     this.isFiled = false,
     this.notes,
+    this.imagePath,
+    this.scannedText,
+    this.scannedAt,
   });
 
   Map<String, dynamic> toJson() => {
@@ -170,6 +176,9 @@ class CaseDocument {
     'isObtained': isObtained,
     'isFiled': isFiled,
     'notes': notes,
+    'imagePath': imagePath,
+    'scannedText': scannedText,
+    'scannedAt': scannedAt?.toIso8601String(),
   };
 
   factory CaseDocument.fromJson(Map<String, dynamic> json) => CaseDocument(
@@ -179,6 +188,9 @@ class CaseDocument {
     isObtained: json['isObtained'] ?? false,
     isFiled: json['isFiled'] ?? false,
     notes: json['notes'],
+    imagePath: json['imagePath'],
+    scannedText: json['scannedText'],
+    scannedAt: json['scannedAt'] != null ? DateTime.parse(json['scannedAt']) : null,
   );
 }
 
