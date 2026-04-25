@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../theme/app_theme.dart';
@@ -12,9 +14,7 @@ import '../../models/case_model.dart';
 
 class DocumentScannerScreen extends StatefulWidget {
   final String? linkedCaseId;
-  final String? linkedDocumentId;
-
-  const DocumentScannerScreen({super.key, this.linkedCaseId, this.linkedDocumentId});
+  const DocumentScannerScreen({super.key, this.linkedCaseId});
 
   @override
   State<DocumentScannerScreen> createState() => _DocumentScannerScreenState();
@@ -24,10 +24,11 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
   final _ocr = OcrService();
   final _picker = ImagePicker();
 
-  File? _image;
+  File? _imageFile;
   bool _scanning = false;
   String? _rawText;
   ExtractedCaseInfo? _extracted;
+  String? _sourceFileName;
 
   @override
   void dispose() {
@@ -35,37 +36,112 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImage(ImageSource source) async {
+  // ── Pick image from camera ──
+  Future<void> _fromCamera() async {
     final picked = await _picker.pickImage(
-      source: source,
+      source: ImageSource.camera,
       imageQuality: 90,
       preferredCameraDevice: CameraDevice.rear,
     );
     if (picked == null) return;
+    _sourceFileName = 'Camera photo';
+    await _processImage(File(picked.path));
+  }
 
+  // ── Pick image from gallery / file manager ──
+  Future<void> _uploadFile() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+      withData: false,
+      withReadStream: false,
+    );
+    if (result == null || result.files.isEmpty) return;
+
+    final file = result.files.first;
+    _sourceFileName = file.name;
+    final path = file.path;
+    if (path == null) return;
+
+    final ext = file.extension?.toLowerCase() ?? '';
+    if (ext == 'pdf') {
+      await _processPdf(File(path));
+    } else {
+      await _processImage(File(path));
+    }
+  }
+
+  // ── OCR on image ──
+  Future<void> _processImage(File file) async {
     setState(() {
-      _image = File(picked.path);
+      _imageFile = file;
       _scanning = true;
       _rawText = null;
       _extracted = null;
     });
-
     try {
-      final text = await _ocr.scanImage(_image!);
-      final info = _ocr.extractCaseInfo(text);
-      setState(() {
-        _rawText = text;
-        _extracted = info;
-        _scanning = false;
-      });
+      final text = await _ocr.scanImage(file);
+      _finishExtraction(text);
     } catch (e) {
       setState(() => _scanning = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Scan failed: $e'), backgroundColor: AppColors.error),
-        );
-      }
+      _showError('Could not read image: $e');
     }
+  }
+
+  // ── Extract text from PDF ──
+  Future<void> _processPdf(File file) async {
+    setState(() {
+      _imageFile = null;
+      _scanning = true;
+      _rawText = null;
+      _extracted = null;
+    });
+    try {
+      final bytes = await file.readAsBytes();
+      final document = PdfDocument(inputBytes: bytes);
+      final extractor = PdfTextExtractor(document);
+      final text = extractor.extractText();
+      document.dispose();
+      if (text.trim().isEmpty) {
+        // Scanned PDF — no selectable text
+        setState(() => _scanning = false);
+        _showError(
+          'This PDF is a scanned image.\nPlease take a photo of the document using the camera instead.',
+        );
+        return;
+      }
+      _finishExtraction(text);
+    } catch (e) {
+      setState(() => _scanning = false);
+      _showError('Could not read PDF: $e');
+    }
+  }
+
+  void _finishExtraction(String text) {
+    final info = _ocr.extractCaseInfo(text);
+    setState(() {
+      _rawText = text;
+      _extracted = info;
+      _scanning = false;
+    });
+  }
+
+  void _showError(String msg) {
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Could not read', style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
+        content: Text(msg, style: GoogleFonts.poppins(fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('OK', style: GoogleFonts.poppins(color: AppColors.navy)),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -79,7 +155,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
           if (_rawText != null)
             IconButton(
               icon: const Icon(Icons.copy),
-              tooltip: 'Copy text',
+              tooltip: 'Copy extracted text',
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: _rawText!));
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -94,109 +170,69 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Scan buttons
-            Row(
-              children: [
-                Expanded(
-                  child: _ActionButton(
-                    icon: Icons.camera_alt,
-                    label: 'Take Photo',
-                    color: AppColors.navy,
-                    onTap: () => _pickImage(ImageSource.camera),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _ActionButton(
-                    icon: Icons.photo_library,
-                    label: 'From Gallery',
-                    color: AppColors.navyLight,
-                    onTap: () => _pickImage(ImageSource.gallery),
-                  ),
-                ),
-              ],
-            ),
-
+            // ── Upload buttons ──
+            _buildUploadSection(),
             const SizedBox(height: 16),
 
-            // Image preview
-            if (_image != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.file(_image!, width: double.infinity, height: 200, fit: BoxFit.cover),
+            // ── Source file name ──
+            if (_sourceFileName != null && !_scanning)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  children: [
+                    const Icon(Icons.insert_drive_file, size: 16, color: AppColors.textSecondary),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _sourceFileName!,
+                        style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
               ),
 
-            const SizedBox(height: 16),
+            // ── Image preview ──
+            if (_imageFile != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(_imageFile!, width: double.infinity, height: 180, fit: BoxFit.cover),
+              ),
 
-            // Scanning indicator
+            // ── Scanning indicator ──
             if (_scanning)
               Container(
                 padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(14),
-                ),
+                decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14)),
                 child: Row(
                   children: [
-                    const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.gold)),
-                    const SizedBox(width: 12),
-                    Text('Reading document…', style: GoogleFonts.poppins(fontSize: 14, color: AppColors.textSecondary)),
+                    const SizedBox(width: 22, height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.gold)),
+                    const SizedBox(width: 14),
+                    Text('Reading document…',
+                        style: GoogleFonts.poppins(fontSize: 14, color: AppColors.textSecondary)),
                   ],
                 ),
               ),
 
-            // Extracted info
+            // ── Extracted info ──
             if (_extracted != null) ...[
-              _SectionCard(
-                title: 'Extracted Information',
-                icon: Icons.auto_awesome,
-                color: AppColors.gold,
-                child: Column(
-                  children: [
-                    if (_extracted!.caseNumber != null)
-                      _InfoRow(label: 'Case Number', value: _extracted!.caseNumber!),
-                    if (_extracted!.courtName != null)
-                      _InfoRow(label: 'Court', value: _extracted!.courtName!),
-                    if (_extracted!.clientName != null)
-                      _InfoRow(label: 'Party Name', value: _extracted!.clientName!),
-                    if (_extracted!.judgeName != null)
-                      _InfoRow(label: 'Judge', value: _extracted!.judgeName!),
-                    if (_extracted!.orderDate != null)
-                      _InfoRow(label: 'Order Date', value: DateFormat('dd MMM yyyy').format(_extracted!.orderDate!)),
-                    if (_extracted!.nextHearingDate != null)
-                      _InfoRow(
-                        label: 'Next Hearing',
-                        value: DateFormat('dd MMM yyyy').format(_extracted!.nextHearingDate!),
-                        highlight: true,
-                      ),
-                    if (_extracted!.detectedDates.isNotEmpty)
-                      _InfoRow(label: 'All Dates Found', value: _extracted!.detectedDates.join(', ')),
-                  ],
-                ),
-              ),
-
+              const SizedBox(height: 4),
+              _ExtractedCard(extracted: _extracted!),
               const SizedBox(height: 12),
-
-              // Action buttons
-              _buildActionButtons(),
-
-              const SizedBox(height: 12),
+              _buildLinkSection(),
             ],
 
-            // Raw text
-            if (_rawText != null && _rawText!.isNotEmpty)
-              _SectionCard(
-                title: 'Scanned Text',
-                icon: Icons.article_outlined,
-                color: AppColors.navy,
-                child: Text(
-                  _rawText!,
-                  style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textPrimary, height: 1.5),
-                ),
-              ),
+            // ── Raw text ──
+            if (_rawText != null && _rawText!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _RawTextCard(text: _rawText!),
+            ],
 
-            // Empty state
-            if (_image == null && !_scanning)
+            // ── Empty state ──
+            if (!_scanning && _extracted == null && _imageFile == null)
               _buildEmptyState(),
           ],
         ),
@@ -204,101 +240,129 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
     );
   }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          children: [
-            Container(
-              width: 90,
-              height: 90,
-              decoration: BoxDecoration(
-                color: AppColors.navy.withOpacity(0.06),
-                borderRadius: BorderRadius.circular(45),
+  Widget _buildUploadSection() {
+    return Column(
+      children: [
+        // Primary: Upload File button
+        GestureDetector(
+          onTap: _uploadFile,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [AppColors.navyDark, AppColors.navyLight],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
-              child: const Icon(Icons.document_scanner, size: 44, color: AppColors.navy),
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(color: AppColors.navy.withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4)),
+              ],
             ),
-            const SizedBox(height: 20),
-            Text(
-              'Scan Any Legal Document',
-              style: GoogleFonts.poppins(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-              textAlign: TextAlign.center,
+            child: Column(
+              children: [
+                const Icon(Icons.upload_file, size: 36, color: AppColors.gold),
+                const SizedBox(height: 8),
+                Text('Upload Document',
+                    style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                Text('PDF, JPG, PNG from your phone',
+                    style: GoogleFonts.poppins(fontSize: 12, color: Colors.white54)),
+              ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              'Take a photo or pick from gallery.\nThe app will read and extract:\n• Case number\n• Court name\n• Party names\n• Next hearing date\n• Order dates',
-              style: GoogleFonts.poppins(fontSize: 13, color: AppColors.textSecondary, height: 1.8),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Works with: Court notices • Orders • Plaints\nSummons • Bail orders • Vakalatnamas',
-              style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary.withOpacity(0.7), fontStyle: FontStyle.italic),
-              textAlign: TextAlign.center,
-            ),
-          ],
+          ),
         ),
-      ),
+
+        const SizedBox(height: 10),
+
+        // Secondary: Camera
+        GestureDetector(
+          onTap: _fromCamera,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.divider),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.camera_alt_outlined, size: 20, color: AppColors.navy),
+                const SizedBox(width: 8),
+                Text('Take Photo of Document',
+                    style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.navy)),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _buildActionButtons() {
+  Widget _buildLinkSection() {
     return Consumer<CasesProvider>(
       builder: (_, cp, __) {
         final cases = cp.cases;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Link to Case', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
-            const SizedBox(height: 8),
-            // Auto-match case
+            // Auto-match
             if (_extracted?.caseNumber != null) ...[
               Builder(builder: (_) {
                 final matched = cases.where((c) =>
                     c.caseNumber.toLowerCase().contains(_extracted!.caseNumber!.toLowerCase()) ||
                     _extracted!.caseNumber!.toLowerCase().contains(c.caseNumber.toLowerCase())).toList();
-                if (matched.isNotEmpty) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                if (matched.isEmpty) return const SizedBox();
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withOpacity(0.07),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.success.withOpacity(0.3)),
+                  ),
+                  child: Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppColors.success.withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.success.withOpacity(0.3)),
-                        ),
-                        child: Row(
+                      const Icon(Icons.auto_awesome, size: 16, color: AppColors.success),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.auto_awesome, size: 16, color: AppColors.success),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Auto-matched: ${matched.first.title}',
-                                style: GoogleFonts.poppins(fontSize: 12, color: AppColors.success, fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () => _linkToCase(matched.first, cp),
-                              child: Text('Link', style: GoogleFonts.poppins(fontSize: 12, color: AppColors.success, fontWeight: FontWeight.w700)),
-                            ),
+                            Text('Matched case found',
+                                style: GoogleFonts.poppins(fontSize: 11, color: AppColors.success)),
+                            Text(matched.first.title,
+                                style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary),
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      ElevatedButton(
+                        onPressed: () => _linkToCase(matched.first, cp),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.success,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          minimumSize: Size.zero,
+                        ),
+                        child: Text('Link', style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
                     ],
-                  );
-                }
-                return const SizedBox();
+                  ),
+                );
               }),
             ],
-            ElevatedButton.icon(
+
+            OutlinedButton.icon(
               onPressed: () => _showCaseSelector(cases, cp),
               icon: const Icon(Icons.link, size: 16),
-              label: Text('Choose Case to Link', style: GoogleFonts.poppins(fontSize: 13)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.navy,
+              label: Text('Link to a Case', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.navy,
+                side: const BorderSide(color: AppColors.navy),
                 minimumSize: const Size(double.infinity, 44),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -306,6 +370,30 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
           ],
         );
       },
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: Column(
+        children: [
+          Container(
+            width: 80, height: 80,
+            decoration: BoxDecoration(color: AppColors.navy.withOpacity(0.06), shape: BoxShape.circle),
+            child: const Icon(Icons.upload_file, size: 40, color: AppColors.navy),
+          ),
+          const SizedBox(height: 18),
+          Text('Upload Any Legal Document',
+              style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Text(
+            'Supported files:\nPDF court orders, notices, summons\nJPG / PNG scanned documents\n\nApp will auto-read:\n• Case number  • Court name\n• Party names  • Hearing dates\n• Judge name   • Order dates',
+            style: GoogleFonts.poppins(fontSize: 13, color: AppColors.textSecondary, height: 1.8),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     );
   }
 
@@ -336,10 +424,12 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
       );
       cp.updateCase(updated);
     }
-
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Linked to ${c.title}${_extracted?.nextHearingDate != null ? " — hearing date updated" : ""}'),
+        content: Text(
+          'Linked to ${c.title}'
+          '${_extracted?.nextHearingDate != null ? " — hearing date updated" : ""}',
+        ),
         backgroundColor: AppColors.success,
       ),
     );
@@ -352,10 +442,7 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.6,
-        maxChildSize: 0.9,
-        minChildSize: 0.4,
-        expand: false,
+        initialChildSize: 0.6, maxChildSize: 0.9, minChildSize: 0.4, expand: false,
         builder: (_, sc) => Column(
           children: [
             Padding(
@@ -371,14 +458,14 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundColor: AppColors.navy.withOpacity(0.1),
-                      child: Text(c.caseType.label[0], style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.navy)),
+                      child: Text(c.caseType.label[0],
+                          style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.navy)),
                     ),
-                    title: Text(c.title, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600)),
-                    subtitle: Text('${c.caseNumber} • ${c.clientName}', style: GoogleFonts.poppins(fontSize: 11)),
-                    onTap: () {
-                      Navigator.pop(context);
-                      _linkToCase(c, cp);
-                    },
+                    title: Text(c.title,
+                        style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600)),
+                    subtitle: Text('${c.caseNumber} • ${c.clientName}',
+                        style: GoogleFonts.poppins(fontSize: 11)),
+                    onTap: () { Navigator.pop(context); _linkToCase(c, cp); },
                   );
                 },
               ),
@@ -390,40 +477,10 @@ class _DocumentScannerScreenState extends State<DocumentScannerScreen> {
   }
 }
 
-class _ActionButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _ActionButton({required this.icon, required this.label, required this.color, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(14)),
-        child: Column(
-          children: [
-            Icon(icon, color: Colors.white, size: 28),
-            const SizedBox(height: 6),
-            Text(label, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.white)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionCard extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final Color color;
-  final Widget child;
-
-  const _SectionCard({required this.title, required this.icon, required this.color, required this.child});
+// ── Extracted info card ──
+class _ExtractedCard extends StatelessWidget {
+  final ExtractedCaseInfo extracted;
+  const _ExtractedCard({required this.extracted});
 
   @override
   Widget build(BuildContext context) {
@@ -432,53 +489,106 @@ class _SectionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8)],
+        border: Border.all(color: AppColors.gold.withOpacity(0.4)),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 8)],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 6),
-              Text(title, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w700, color: color)),
-            ],
-          ),
+          Row(children: [
+            const Icon(Icons.auto_awesome, size: 16, color: AppColors.gold),
+            const SizedBox(width: 6),
+            Text('Extracted from Document',
+                style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.gold)),
+          ]),
           const Divider(height: 16),
-          child,
+          if (extracted.caseNumber != null) _row('Case No.', extracted.caseNumber!),
+          if (extracted.courtName != null) _row('Court', extracted.courtName!),
+          if (extracted.clientName != null) _row('Party', extracted.clientName!),
+          if (extracted.judgeName != null) _row('Judge', extracted.judgeName!),
+          if (extracted.orderDate != null)
+            _row('Document Date', DateFormat('dd MMM yyyy').format(extracted.orderDate!)),
+          if (extracted.nextHearingDate != null)
+            _row('Next Hearing', DateFormat('dd MMM yyyy').format(extracted.nextHearingDate!),
+                highlight: true),
+          if (extracted.detectedDates.isNotEmpty && extracted.nextHearingDate == null)
+            _row('Dates Found', extracted.detectedDates.take(4).join(' | ')),
+          if (extracted.caseNumber == null && extracted.courtName == null &&
+              extracted.nextHearingDate == null)
+            Text(
+              'Could not identify case details. Try a clearer photo or a typed (non-handwritten) document.',
+              style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(String label, String value, {bool highlight = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 110,
+              child: Text(label,
+                  style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary))),
+          Expanded(
+            child: Text(value,
+                style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: highlight ? AppColors.error : AppColors.textPrimary)),
+          ),
         ],
       ),
     );
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final bool highlight;
+// ── Raw text card ──
+class _RawTextCard extends StatefulWidget {
+  final String text;
+  const _RawTextCard({required this.text});
 
-  const _InfoRow({required this.label, required this.value, this.highlight = false});
+  @override
+  State<_RawTextCard> createState() => _RawTextCardState();
+}
+
+class _RawTextCardState extends State<_RawTextCard> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
+    final preview = widget.text.length > 400 ? widget.text.substring(0, 400) + '…' : widget.text;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 110,
-            child: Text(label, style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary)),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: GoogleFonts.poppins(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: highlight ? AppColors.error : AppColors.textPrimary,
-              ),
+          Row(children: [
+            const Icon(Icons.article_outlined, size: 15, color: AppColors.textSecondary),
+            const SizedBox(width: 6),
+            Text('Full Scanned Text',
+                style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary)),
+            const Spacer(),
+            GestureDetector(
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Text(_expanded ? 'Show less' : 'Show all',
+                  style: GoogleFonts.poppins(fontSize: 11, color: AppColors.navy,
+                      fontWeight: FontWeight.w600)),
             ),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+            _expanded ? widget.text : preview,
+            style: GoogleFonts.poppins(fontSize: 11.5, color: AppColors.textPrimary, height: 1.6),
           ),
         ],
       ),

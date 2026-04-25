@@ -109,13 +109,13 @@ class _HomeScreenState extends State<HomeScreen> {
               leading: Container(
                 width: 42, height: 42,
                 decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(12)),
-                child: const Icon(Icons.description_outlined, color: AppColors.navyDark, size: 22),
+                child: const Icon(Icons.upload_file, color: AppColors.navyDark, size: 22),
               ),
-              title: Text('Case Entry Template', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600)),
-              subtitle: Text('Print/WhatsApp format for clerk to fill', style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary)),
+              title: Text('Upload Document', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600)),
+              subtitle: Text('Pick PDF or image from phone storage', style: GoogleFonts.poppins(fontSize: 12, color: AppColors.textSecondary)),
               onTap: () {
                 Navigator.pop(context);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const CaseEntryTemplateScreen()));
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const DocumentScannerScreen()));
               },
             ),
             const SizedBox(height: 8),
